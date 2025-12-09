@@ -15,7 +15,6 @@ class CompositePEFT:
             
             for k, v in p_sd.items():
                 if isinstance(v, dict):
-                    # flatten nested dict
                     for k2, v2 in v.items():
                         sd[f"{i}.{k}.{k2}"] = v2
                 else:

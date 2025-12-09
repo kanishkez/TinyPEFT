@@ -70,15 +70,17 @@ The codebase is designed to be flat and easy to navigate.
 
 ```text
 tinypeft/
-  __init__.py
-  lora.py
-  adapters.py
-  bitfit.py
-  prompt_tuning.py
-  loader.py
-  trainer.py
-  composite.py
-  utils.py
+    adapters/
+    bitfit/
+    loader/
+    lora/
+    prompt_tuning/
+    trainer/
+    utils/
+    composite.py
+pyproject.toml
+README.md
+LICENSE
 ```
 
 ## Why TinyPEFT?

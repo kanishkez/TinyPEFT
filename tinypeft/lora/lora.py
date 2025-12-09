@@ -14,6 +14,7 @@ class LoRALayer(nn.Module):
         self.r = r
         self.scaling = alpha / max(1, r)
         self.dropout = dropout
+        self.merged = False
 
         in_dim, out_dim = get_module_input_output_dims(base)
         if in_dim is None or out_dim is None:
@@ -22,8 +23,9 @@ class LoRALayer(nn.Module):
         device, dtype = get_device(base), get_dtype(base)
 
         if r > 0:
-            self.A = nn.Parameter(torch.randn(r, in_dim, device=device, dtype=dtype) * 0.01)
-            self.B = nn.Parameter(torch.zeros(out_dim, r, device=device, dtype=dtype))
+            init_scale = 0.01
+            self.A = nn.Parameter(torch.randn(r, in_dim, device=device, dtype=dtype) * init_scale)
+            self.B = nn.Parameter(torch.randn(out_dim, r, device=device, dtype=dtype) * init_scale)
         else:
             self.register_parameter("A", None)
             self.register_parameter("B", None)
@@ -32,6 +34,8 @@ class LoRALayer(nn.Module):
             p.requires_grad = False
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
+        if self.merged:
+            return self.base(x)
         base_out = self.base(x)
         if self.r <= 0 or self.A is None:
             return base_out
@@ -63,7 +67,8 @@ def inject_lora(
     candidates = get_trainable_modules(model, exclude_patterns=exclude_modules)
 
     for name, module in candidates:
-        if not match_target_modules(name, target_modules, mode=match_mode):
+        module_key = f"{name}.{module.__class__.__name__}"
+        if not match_target_modules(module_key, target_modules, mode=match_mode):
             continue
         try:
             parent, attr = get_parent_module(model, name)
@@ -101,6 +106,7 @@ def merge_lora_weights(model: nn.Module) -> nn.Module:
             if isinstance(module, LoRALayer) and module.r > 0 and isinstance(module.base, nn.Linear):
                 delta = module.B @ module.A
                 module.base.weight += delta * module.scaling
+                module.merged = True
     print("[merge_lora_weights] merged")
     return model
 
@@ -111,5 +117,6 @@ def unmerge_lora_weights(model: nn.Module) -> nn.Module:
             if isinstance(module, LoRALayer) and module.r > 0 and isinstance(module.base, nn.Linear):
                 delta = module.B @ module.A
                 module.base.weight -= delta * module.scaling
+                module.merged = False
     print("[unmerge_lora_weights] unmerged")
     return model

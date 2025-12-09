@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tinypeft"
-version = "0.1.0"
+version = "0.1.1"
 description = "A minimal, pure-PyTorch implementation of PEFT fine-tuning methods such as LoRA, Adapters, BitFit, and Prompt Tuning."
 readme = "README.md"
 license = { text = "MIT" }
@@ -20,7 +20,7 @@ dependencies = [
     "safetensors>=0.3.1"
 ]
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 keywords = ["peft", "lora", "adapters", "pytorch", "fine-tuning", "nlp", "transformers"]
 

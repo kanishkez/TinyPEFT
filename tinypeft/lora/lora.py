@@ -1,10 +1,9 @@
 import torch
 import torch.nn as nn
-from ..utils.utils import match_target_modules, get_parent_module
 import torch.nn.functional as F
+from ..utils.utils import match_target_modules, get_parent_module
 
 class LoRALayer(nn.Module):
-
     def __init__(self, base: nn.Linear, r: int, alpha: float, dropout: float=0.0):
         super().__init__()
         self.base = base
@@ -43,24 +42,28 @@ class LoRALayer(nn.Module):
             self.B.data.copy_(sd['B'].to(self.B.device))
 
 class LoRA:
-
-    def __init__(self, model, r, alpha, target_modules, match_mode='contains'):
+    def __init__(self, model, r, alpha, target_modules, match_mode='contains', dropout=0.0):
         self.model = model
         self.lora_layers = []
         for name, module in list(self.model.named_modules()):
             if isinstance(module, nn.Linear) and match_target_modules(name, target_modules, mode=match_mode):
                 parent, attr = get_parent_module(self.model, name)
-                lora_layer = LoRALayer(module, r, alpha)
+                lora_layer = LoRALayer(module, r, alpha, dropout=dropout)
                 setattr(parent, attr, lora_layer)
                 self.lora_layers.append(lora_layer)
 
     def parameters(self):
+        any_trainable=False
         for layer in self.lora_layers:
             if layer.r > 0:
                 yield layer.A
                 yield layer.B
-        if not any(layer.r > 0 for layer in self.lora_layers):
-            raise RuntimeError("LoRA: no trainable parameters found. Check `r` and `target_modules`.")
+        if not any_trainable:
+            for layer in self.lora_layers:
+                if hasattr(layer, 'A') and layer.A is not None:
+                    yield layer.A
+                if hasattr(layer, 'B') and layer.B is not None:
+                    yield layer.B
 
     def state_dict(self):
         return {f'lora_layers.{i}': layer.state_dict() for i, layer in enumerate(self.lora_layers)}
@@ -71,7 +74,5 @@ class LoRA:
 
 def inject_lora(model, r=8, alpha=16, target_modules=None, match_mode='contains', dropout=0.0):
     target_modules = target_modules or ['q_proj', 'v_proj', 'k_proj', 'o_proj']
-    peft = LoRA(model, r, alpha, target_modules, match_mode)
-    for layer in peft.lora_layers:
-        layer.dropout = dropout
+    peft = LoRA(model, r, alpha, target_modules, match_mode, dropout=dropout)
     return model, peft

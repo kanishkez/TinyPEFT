@@ -1,6 +1,7 @@
 import torch
 import torch.nn as nn
 from ..utils.utils import match_target_modules, get_parent_module
+import torch.nn.functional as F
 
 class LoRALayer(nn.Module):
 
@@ -11,6 +12,7 @@ class LoRALayer(nn.Module):
         out_dim = base.out_features
         self.r = r
         self.scaling = alpha / max(1, r)
+        self.dropout = dropout
         device = base.weight.device
         dtype = base.weight.dtype
         if r > 0:
@@ -24,7 +26,8 @@ class LoRALayer(nn.Module):
         base_out = self.base(x)
         if self.r <= 0:
             return base_out
-        lora_out = x @ self.A.T @ self.B.T
+        x_dropped = F.dropout(x, p=self.dropout, training=self.training)
+        lora_out = x_dropped @ self.A.T @ self.B.T
         return base_out + lora_out * self.scaling
 
     def state_dict(self):
@@ -56,6 +59,8 @@ class LoRA:
             if layer.r > 0:
                 yield layer.A
                 yield layer.B
+        if not any(layer.r > 0 for layer in self.lora_layers):
+            raise RuntimeError("LoRA: no trainable parameters found. Check `r` and `target_modules`.")
 
     def state_dict(self):
         return {f'lora_layers.{i}': layer.state_dict() for i, layer in enumerate(self.lora_layers)}
@@ -64,7 +69,9 @@ class LoRA:
         for i, layer in enumerate(self.lora_layers):
             layer.load_state_dict(sd[f'lora_layers.{i}'])
 
-def inject_lora(model, r=8, alpha=16, target_modules=None, match_mode='contains'):
+def inject_lora(model, r=8, alpha=16, target_modules=None, match_mode='contains', dropout=0.0):
     target_modules = target_modules or ['q_proj', 'v_proj', 'k_proj', 'o_proj']
     peft = LoRA(model, r, alpha, target_modules, match_mode)
-    return (model, peft)
+    for layer in peft.lora_layers:
+        layer.dropout = dropout
+    return model, peft

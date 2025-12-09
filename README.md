@@ -27,7 +27,7 @@ model, tokenizer = load_model_and_tokenizer("gpt2")
 
 # 2. Inject LoRA layers
 # This freezes the base model and adds trainable LoRA parameters
-model, peft_config = inject_lora(model, r=8, alpha=16)
+model, peft_config = inject_lora(model, r=8, alpha=16,dropout=0.1)
 
 # 3. Initialize the lightweight trainer
 trainer = PEFTTrainer(model, [peft_config])

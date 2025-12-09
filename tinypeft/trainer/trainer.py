@@ -1,6 +1,5 @@
 import torch
 from typing import Dict, Any, Optional, List, Union
-from ..composite import CompositePEFT
 
 class PEFTTrainer:
 
@@ -15,10 +14,18 @@ class PEFTTrainer:
         if isinstance(self.device, str):
             self.device = torch.device(self.device)
         self.model.to(self.device)
+        
         if isinstance(peft, list):
-            peft = CompositePEFT(*peft)
-        self.peft: CompositePEFT = peft
-        peft_params = list(self.peft.parameters())
+            self.pefts = peft
+        else:
+            self.pefts = [peft]
+        
+        peft_params = []
+        for p in self.pefts:
+            peft_params.extend(list(p.parameters()))
+        
+        if not peft_params:
+            raise ValueError("No trainable parameters found in PEFT config")
         self.optimizer = torch.optim.AdamW(peft_params, lr=lr, weight_decay=weight_decay)
 
     def train_step(self, batch: Dict[str, Any]):
@@ -34,7 +41,10 @@ class PEFTTrainer:
         else:
             raise ValueError('no loss in model output')
         loss.backward()
-        torch.nn.utils.clip_grad_norm_(list(self.peft.parameters()), self.max_norm)
+        peft_params = []
+        for p in self.pefts:
+            peft_params.extend(list(p.parameters()))
+        torch.nn.utils.clip_grad_norm_(peft_params, self.max_norm)
         self.optimizer.step()
         self.optimizer.zero_grad()
         return loss.item()

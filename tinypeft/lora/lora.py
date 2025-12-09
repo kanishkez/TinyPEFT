@@ -68,8 +68,9 @@ class LoRA:
 
     def parameters(self):
         for layer in self.lora_layers:
-            if layer.r > 0 and hasattr(layer, 'A') and layer.A is not None:
+            if hasattr(layer, 'A') and layer.A is not None:
                 yield layer.A
+            if hasattr(layer, 'B') and layer.B is not None:
                 yield layer.B
 
 def inject_lora(model, r=8, alpha=16, target_modules=None, match_mode='contains', dropout=0.0):

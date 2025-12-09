@@ -1,81 +1,115 @@
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+from typing import List, Optional, Tuple
+
+from ..utils.introspect import get_module_input_output_dims, get_device, get_dtype
 from ..utils.utils import match_target_modules, get_parent_module
-from ..utils.introspect import get_trainable_modules, get_module_input_output_dims, get_device, get_dtype
+
 
 class LoRALayer(nn.Module):
-    def __init__(self, base, r: int, alpha: float, dropout: float=0.0):
+    def __init__(self, base: nn.Module, r: int = 8, alpha: int = 16, dropout: float = 0.0):
         super().__init__()
         self.base = base
         self.r = r
         self.scaling = alpha / max(1, r)
         self.dropout = dropout
-        
+
         in_dim, out_dim = get_module_input_output_dims(base)
-        
         if in_dim is None or out_dim is None:
-            raise ValueError(f"Could not determine dimensions for {type(base).__name__}")
-        
-        device = get_device(base)
-        dtype = get_dtype(base)
-        
+            raise ValueError(f"Cannot determine dims for {type(base).__name__}")
+
+        device, dtype = get_device(base), get_dtype(base)
+
         if r > 0:
             self.A = nn.Parameter(torch.randn(r, in_dim, device=device, dtype=dtype) * 0.01)
             self.B = nn.Parameter(torch.zeros(out_dim, r, device=device, dtype=dtype))
         else:
-            self.register_parameter('A', None)
-            self.register_parameter('B', None)
+            self.register_parameter("A", None)
+            self.register_parameter("B", None)
 
-    def forward(self, x):
+        for p in self.base.parameters():
+            p.requires_grad = False
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
         base_out = self.base(x)
-        if self.r <= 0:
+        if self.r <= 0 or self.A is None:
             return base_out
-        
-        x_dropped = F.dropout(x, p=self.dropout, training=self.training)
-        lora_out = x_dropped @ self.A.T @ self.B.T
+        x = F.dropout(x, p=self.dropout, training=self.training)
+        lora_out = x @ self.A.T @ self.B.T
         return base_out + lora_out * self.scaling
 
-    def load_state_dict(self, sd, strict=True):
-        if 'A' in sd and 'B' in sd and (getattr(self, 'A', None) is not None):
-            self.A.data.copy_(sd['A'].to(self.A.device))
-            self.B.data.copy_(sd['B'].to(self.B.device))
 
-class LoRA:
-    def __init__(self, model, r, alpha, target_modules=None, match_mode='contains', dropout=0.0):
-        self.model = model
-        self.lora_layers = []
-        
-        if target_modules is None:
-            target_modules = ['q_proj', 'v_proj', 'k_proj', 'o_proj', 'c_attn', 'c_proj', 'linear', 'fc']
-        
-        exclude = ['norm', 'dropout', 'embed']
-        trainable_modules = get_trainable_modules(model, exclude_patterns=exclude)
-        
-        for name, module in trainable_modules:
-            if match_target_modules(name, target_modules, mode=match_mode):
-                try:
-                    in_dim, out_dim = get_module_input_output_dims(module)
-                    if in_dim is None or out_dim is None:
-                        continue
-                    
-                    parent, attr = get_parent_module(self.model, name)
-                    lora_layer = LoRALayer(module, r, alpha, dropout=dropout)
-                    setattr(parent, attr, lora_layer)
-                    self.lora_layers.append(lora_layer)
-                except Exception:
-                    continue
-
-    def parameters(self):
-        for layer in self.lora_layers:
-            if hasattr(layer, 'A') and layer.A is not None:
-                yield layer.A
-            if hasattr(layer, 'B') and layer.B is not None:
-                yield layer.B
-
-def inject_lora(model, r=8, alpha=16, target_modules=None, match_mode='contains', dropout=0.0):
+def inject_lora(
+    model: nn.Module,
+    r: int = 8,
+    alpha: int = 16,
+    target_modules: Optional[List[str]] = None,
+    exclude_modules: Optional[List[str]] = None,
+    match_mode: str = "contains",
+    dropout: float = 0.0,
+) -> Tuple[nn.Module, List[LoRALayer]]:
     if target_modules is None:
-        target_modules = ['q_proj', 'v_proj', 'k_proj', 'o_proj', 'c_attn', 'c_proj', 'linear', 'fc']
-    
-    peft = LoRA(model, r, alpha, target_modules, match_mode, dropout=dropout)
-    return model, peft
+        target_modules = ["linear", "fc"]
+    if exclude_modules is None:
+        exclude_modules = ["norm", "embed", "dropout"]
+
+    for p in model.parameters():
+        p.requires_grad = False
+
+    lora_layers = []
+
+    from ..utils.introspect import get_trainable_modules
+    candidates = get_trainable_modules(model, exclude_patterns=exclude_modules)
+
+    for name, module in candidates:
+        if not match_target_modules(name, target_modules, mode=match_mode):
+            continue
+        try:
+            parent, attr = get_parent_module(model, name)
+            lora_layer = LoRALayer(module, r=r, alpha=alpha, dropout=dropout)
+            setattr(parent, attr, lora_layer)
+            lora_layers.append(lora_layer)
+        except Exception:
+            continue
+
+    return model, lora_layers
+
+
+def get_lora_state_dict(model: nn.Module) -> dict:
+    sd = {}
+    for name, module in model.named_modules():
+        if isinstance(module, LoRALayer) and module.r > 0:
+            sd[f"{name}.A"] = module.A
+            sd[f"{name}.B"] = module.B
+    return sd
+
+
+def load_lora_state_dict(model: nn.Module, state: dict) -> nn.Module:
+    for name, module in model.named_modules():
+        if isinstance(module, LoRALayer):
+            if f"{name}.A" in state:
+                module.A.data = state[f"{name}.A"]
+            if f"{name}.B" in state:
+                module.B.data = state[f"{name}.B"]
+    return model
+
+
+def merge_lora_weights(model: nn.Module) -> nn.Module:
+    with torch.no_grad():
+        for module in model.modules():
+            if isinstance(module, LoRALayer) and module.r > 0 and isinstance(module.base, nn.Linear):
+                delta = module.B @ module.A
+                module.base.weight += delta * module.scaling
+    print("[merge_lora_weights] merged")
+    return model
+
+
+def unmerge_lora_weights(model: nn.Module) -> nn.Module:
+    with torch.no_grad():
+        for module in model.modules():
+            if isinstance(module, LoRALayer) and module.r > 0 and isinstance(module.base, nn.Linear):
+                delta = module.B @ module.A
+                module.base.weight -= delta * module.scaling
+    print("[unmerge_lora_weights] unmerged")
+    return model

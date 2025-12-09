@@ -1,5 +1,4 @@
 import torch
-import torch.nn as nn
 
 def get_trainable_modules(model, exclude_patterns=None):
     if exclude_patterns is None:
@@ -11,13 +10,9 @@ def get_trainable_modules(model, exclude_patterns=None):
         skip = any(pattern in name.lower() for pattern in exclude_patterns)
         if skip:
             continue
-        
+
         if hasattr(module, 'weight') and module.weight is not None:
-            try:
-                if module.weight.requires_grad:
-                    trainable.append((name, module))
-            except:
-                pass
+            trainable.append((name, module))
     
     return trainable
 

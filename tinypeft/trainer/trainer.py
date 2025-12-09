@@ -4,7 +4,7 @@ from ..composite import CompositePEFT
 
 class PEFTTrainer:
 
-    def __init__(self, model, peft: Union[CompositePEFT, List], lr: float=0.0001, weight_decay: float=0.0, device: Optional[str]=None, max_norm: float=1.0):
+    def __init__(self, model, peft: Any, lr: float=0.0001, weight_decay: float=0.0, device: Optional[str]=None, max_norm: float=1.0):
         self.model = model
         self.max_norm = max_norm
         params = list(model.parameters())

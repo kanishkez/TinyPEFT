@@ -1,0 +1,44 @@
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tinypeft"
+version = "0.1.0"
+description = "A minimal, pure-PyTorch implementation of PEFT fine-tuning methods such as LoRA, Adapters, BitFit, and Prompt Tuning."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.8"
+
+authors = [
+    { name = "Kanishk", email = "mkanishkkulkarni@gmail.com" }
+]
+
+dependencies = [
+    "torch>=1.13",
+    "transformers>=4.30",
+    "safetensors>=0.3.1"
+]
+
+keywords = ["peft", "lora", "adapters", "pytorch", "fine-tuning", "nlp", "transformers"]
+
+[project.urls]
+Homepage = "https://github.com/kanishkez/TinyPEFT"
+Repository = "https://github.com/kanishkez/TinyPEFT"
+Issues = "https://github.com/kanishkez/TinyPEFT/issues"
+
+[tool.setuptools]
+include-package-data = true
+
+[tool.setuptools.packages.find]
+where = ["."]
+exclude = ["examples*", "scripts*", "tests*"]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0",
+    "black",
+    "ruff",
+    "build",
+    "twine"
+]

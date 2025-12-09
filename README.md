@@ -30,7 +30,7 @@ model, tokenizer = load_model_and_tokenizer("gpt2")
 model, peft_config = inject_lora(model, r=8, alpha=16)
 
 # 3. Initialize the lightweight trainer
-trainer = PEFTTrainer(model, peft_config)
+trainer = PEFTTrainer(model, [peft_config])
 
 # 4. Training step
 batch = tokenizer("hello world", return_tensors="pt")

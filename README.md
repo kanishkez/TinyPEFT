@@ -1,9 +1,10 @@
 # TinyPEFT
 
-TinyPEFT is a small, pure-PyTorch **Parameter-Efficient Fine-Tuning (PEFT)** engine for HuggingFace models.
+TinyPEFT is a small, pure-PyTorch **Parameter-Efficient Fine-Tuning (PEFT)** engine for fine-tuning large language models. 
 
 
 You can inject LoRA / Adapters / BitFit / Prompt Tuning into almost any Transformer, train only a few parameters, and optionally export just those PEFT weights.
+Models can be loaded locally or via the Hugging Face Transformers library.
 
 ---
 

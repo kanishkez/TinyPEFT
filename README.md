@@ -4,6 +4,8 @@ TinyPEFT is a small, pure-PyTorch **Parameter-Efficient Fine-Tuning (PEFT)** eng
 
 
 You can inject LoRA / Adapters / BitFit / Prompt Tuning into almost any Transformer, train only a few parameters, and optionally export just those PEFT weights.
+
+
 Models can be loaded locally or via the Hugging Face Transformers library.
 
 ---

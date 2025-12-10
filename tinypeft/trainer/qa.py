@@ -149,6 +149,12 @@ def fine_tune_qa(
     pairs: List[Dict[str, str]],
     config: QAConfig,
 ) -> Tuple[torch.nn.Module, object, object]:
+    model: Optional[torch.nn.Module] = None
+    tokenizer = None
+
+    # If the caller wants a completely custom stack, they can pass their own
+    # model and tokenizer and call inject_* + PEFTTrainer manually. This
+    # helper focuses on the common case where we load a HF model by name.
     model, tokenizer = load_model_and_tokenizer(config.model_name, device=config.device)
 
     if getattr(tokenizer, "pad_token", None) is None:
@@ -158,13 +164,10 @@ def fine_tune_qa(
         else:
             tokenizer.add_special_tokens({"pad_token": "[PAD]"})
             model.resize_token_embeddings(len(tokenizer))
+
     model, peft = _inject_peft(model, config)
 
-    if not isinstance(peft, list):
-        pefts = [peft]
-    else:
-        pefts = peft
-
+    pefts = peft if isinstance(peft, list) else [peft]
     trainer = PEFTTrainer(model, pefts, lr=config.lr)
 
     dataloader = _build_dataloader(pairs, tokenizer, config.max_length, config.batch_size)
